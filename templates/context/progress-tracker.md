@@ -14,6 +14,30 @@ Update this file after every meaningful implementation change.
 
 ## Completed
 
+- Fixed coordinated class routine timing changes (2026-11-28): timing
+  Preview/Apply now validates up to twenty disjoint routine/template groups as
+  one final schedule and commits all groups/custom templates/audits in one
+  transaction. Software can add HS 2nd Year alongside HS 1st Year and edit both
+  before applying. Shared same-teacher/same-subject/exact-time lessons across
+  sections of one academic class are accepted in timing and publish checks;
+  different-year/subject and partial collisions remain blocked. Existing
+  single-group requests remain supported. No migration or live routine change
+  is needed for deployment. Validation: 23 isolated Node tests, local MySQL
+  temporary-fixture integration (shared publish SQL, joint saves, rollback after
+  the second audit failure), software lint, production build, and backend syntax
+  checks passed. A headless browser check with mocked APIs verified adding a
+  second template, editing its times, invalidating/rebuilding the preview, and
+  submitting both groups in one apply. The ordinary Time Slots metadata editor still commits template
+  edits separately; use the timing dialog for coordinated timing changes.
+
+- Local development repair (2026-11-19): applied existing migration
+  `20260813_announcement_staff_type_targets.sql` after reproducing the
+  announcement-list query failure caused by the missing
+  `announcement_targets.staff_type` column. Verified its nullable enum schema,
+  preserved target row count, and successful repository list query. No source
+  changes or production database changes were made. Production migration state
+  was not inspected.
+
 - Reworked Class Routine PDF into the software-style weekly grid: weekdays
   down the left, period/timing column headers, and subject/teacher pairs inside
   each cell, including parallel HS subjects, applicability, rooms, and notes.

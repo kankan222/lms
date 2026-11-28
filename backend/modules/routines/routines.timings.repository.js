@@ -33,44 +33,51 @@ export async function withClassRoutineTimingSnapshot(work) {
     `);
     const snapshot = { templates, slots, routines, entries, teachers };
     const result = await work(snapshot, async (plan, userId) => {
-      let templateId = plan.time_slot_template_id;
-      const slotIds = new Map(plan.slots.map((slot) => [Number(slot.id), Number(slot.id)]));
-      // A routine-specific timing override gets its own template so generated
-      // breaks/free periods and every client use the same clock as saved entries.
-      if (plan.custom_timings) {
-        const source = templates.find((item) => Number(item.id) === templateId);
-        const [created] = await conn.execute(`
-          INSERT INTO routine_time_slot_templates
-          (name, scope_level, session_id, class_id, section_id, medium, stream_id, description, is_active, created_by)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
-        `, [(`${source.name} — timing update`).slice(0, 160), source.scope_level, source.session_id, source.class_id,
-          source.section_id, source.medium, source.stream_id, "Created by bulk routine timing update", userId]);
-        templateId = Number(created.insertId);
-        for (const slot of plan.slots) {
-          const [createdSlot] = await conn.execute(`
-            INSERT INTO routine_time_slots
-            (template_id, weekday, period_number, label, start_time, end_time, default_entry_type, is_break, sort_order)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-          `, [templateId, slot.weekday, slot.period_number, slot.label, slot.start_time, slot.end_time,
-            slot.default_entry_type, slot.is_break, slot.sort_order]);
-          slotIds.set(Number(slot.id), Number(createdSlot.insertId));
+      const auditIds = [];
+      const templateIds = [];
+      // Every group shares this transaction: no year is committed before another.
+      for (const group of plan.groups) {
+        let templateId = group.time_slot_template_id;
+        const slotIds = new Map(group.slots.map((slot) => [Number(slot.id), Number(slot.id)]));
+        // A routine-specific timing override gets its own template so generated
+        // breaks/free periods and every client use the same clock as saved entries.
+        if (group.custom_timings) {
+          const source = templates.find((item) => Number(item.id) === templateId);
+          const [created] = await conn.execute(`
+            INSERT INTO routine_time_slot_templates
+            (name, scope_level, session_id, class_id, section_id, medium, stream_id, description, is_active, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+          `, [(`${source.name} — timing update`).slice(0, 160), source.scope_level, source.session_id, source.class_id,
+            source.section_id, source.medium, source.stream_id, "Created by bulk routine timing update", userId]);
+          templateId = Number(created.insertId);
+          for (const slot of group.slots) {
+            const [createdSlot] = await conn.execute(`
+              INSERT INTO routine_time_slots
+              (template_id, weekday, period_number, label, start_time, end_time, default_entry_type, is_break, sort_order)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            `, [templateId, slot.weekday, slot.period_number, slot.label, slot.start_time, slot.end_time,
+              slot.default_entry_type, slot.is_break, slot.sort_order]);
+            slotIds.set(Number(slot.id), Number(createdSlot.insertId));
+          }
         }
+        for (const change of group.changes) {
+          await conn.execute(`
+            UPDATE class_routine_entries SET start_time = ?, end_time = ?, time_slot_id = ?
+            WHERE id = ? AND routine_version_id = ?
+          `, [change.start_time, change.end_time, slotIds.get(change.time_slot_id), change.entry_id, change.routine_id]);
+        }
+        for (const routine of group.routines) {
+          await conn.execute("UPDATE class_routine_versions SET time_slot_template_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            [templateId, userId, routine.id]);
+        }
+        const [audit] = await conn.execute(`
+          INSERT INTO class_routine_timing_audits (changed_by, scope, source_template_id, target_template_id, details)
+          VALUES (?, ?, ?, ?, ?)
+        `, [userId, group.scope, group.source_template_id, templateId, JSON.stringify({ routines: group.routines, changes: group.changes })]);
+        auditIds.push(Number(audit.insertId));
+        templateIds.push(templateId);
       }
-      for (const change of plan.changes) {
-        await conn.execute(`
-          UPDATE class_routine_entries SET start_time = ?, end_time = ?, time_slot_id = ?
-          WHERE id = ? AND routine_version_id = ?
-        `, [change.start_time, change.end_time, slotIds.get(change.time_slot_id), change.entry_id, change.routine_id]);
-      }
-      for (const routine of plan.routines) {
-        await conn.execute("UPDATE class_routine_versions SET time_slot_template_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-          [templateId, userId, routine.id]);
-      }
-      const [audit] = await conn.execute(`
-        INSERT INTO class_routine_timing_audits (changed_by, scope, source_template_id, target_template_id, details)
-        VALUES (?, ?, ?, ?, ?)
-      `, [userId, plan.scope, plan.source_template_id, templateId, JSON.stringify({ routines: plan.routines, changes: plan.changes })]);
-      return { audit_id: Number(audit.insertId), routine_count: plan.routines.length, changed_count: plan.changed_count, time_slot_template_id: templateId };
+      return { audit_id: auditIds[0], audit_ids: auditIds, routine_count: plan.routines.length, changed_count: plan.changed_count, time_slot_template_id: templateIds[0], time_slot_template_ids: templateIds };
     });
     await conn.commit();
     return result;

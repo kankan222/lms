@@ -28,7 +28,8 @@ function slotFor(slots, entry) {
   return matches.find((slot) => Number(slot.weekday) === Number(entry.weekday)) || matches.find((slot) => !slot.weekday);
 }
 
-export function buildClassRoutineTimingPlan(snapshot, body) {
+function buildTimingGroup(snapshot, body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new AppError("Invalid timing update", 400);
   const templateId = positiveId(body.time_slot_template_id, "Time-slot template");
   const template = snapshot.templates.find((item) => Number(item.id) === templateId);
   if (!template) throw new AppError("Time-slot template not found", 404);
@@ -73,18 +74,18 @@ export function buildClassRoutineTimingPlan(snapshot, body) {
   const targetIds = new Set(targets.map((item) => Number(item.id)));
   const routinesById = new Map(snapshot.routines.map((item) => [Number(item.id), item]));
   const changes = [];
-  const proposedEntries = snapshot.entries.map((entry) => {
-    if (!targetIds.has(Number(entry.routine_version_id))) return entry;
+  snapshot.entries.forEach((entry) => {
+    if (!targetIds.has(Number(entry.routine_version_id))) return;
     const routine = routinesById.get(Number(entry.routine_version_id));
     const slot = slotFor(slots, entry);
     if (!slot) {
       errors.push(`${routineLabel(routine)}, ${DAYS[entry.weekday]} period ${entry.period_number}: no matching template slot. Resolve the period mapping in Time Slots first.`);
-      return entry;
+      return;
     }
     const slotIsBreak = slot.default_entry_type === "break" || Boolean(Number(slot.is_break));
     if ((entry.entry_type === "break") !== slotIsBreak) {
       errors.push(`${routineLabel(routine)}, ${DAYS[entry.weekday]} period ${entry.period_number}: break/class type changed. Resolve the period mapping first.`);
-      return entry;
+      return;
     }
     changes.push({
       entry_id: Number(entry.id), routine_id: Number(routine.id), routine_label: routineLabel(routine),
@@ -94,8 +95,33 @@ export function buildClassRoutineTimingPlan(snapshot, body) {
       start_time: slot.start_time, end_time: slot.end_time, time_slot_id: Number(slot.id),
       changed: entry.start_time !== slot.start_time || entry.end_time !== slot.end_time,
     });
-    return { ...entry, start_time: slot.start_time, end_time: slot.end_time };
   });
+
+  const customTimings = slots.some((slot) => {
+    const stored = storedSlots.find((item) => Number(item.id) === Number(slot.id));
+    return stored.start_time !== slot.start_time || stored.end_time !== slot.end_time;
+  });
+  return {
+    scope, source_template_id: sourceTemplateId, time_slot_template_id: templateId,
+    template_name: template.name, custom_timings: customTimings, slots,
+    routines: targets.map((item) => ({ id: Number(item.id), label: routineLabel(item), status: item.status, old_template_id: item.time_slot_template_id })),
+    changes, changed_count: changes.filter((item) => item.changed).length,
+    errors: [...new Set(errors)],
+    has_changes: changes.some((item) => item.changed) || customTimings || targets.some((item) => Number(item.time_slot_template_id) !== templateId),
+  };
+}
+
+function sharedSubjectLesson(a, b) {
+  return Number(a.routine.id) !== Number(b.routine.id)
+    && Number(a.routine.class_id) === Number(b.routine.class_id)
+    && a.entry.entry_type === "subject" && b.entry.entry_type === "subject"
+    && Number(a.entry.subject_id) > 0
+    && Number(a.entry.subject_id) === Number(b.entry.subject_id)
+    && a.entry.start_time === b.entry.start_time && a.entry.end_time === b.entry.end_time;
+}
+
+function findTeacherConflicts(snapshot, proposedEntries, targetIds) {
+  const routinesById = new Map(snapshot.routines.map((item) => [Number(item.id), item]));
 
   // Validate the complete proposed schedule, including conflicts between two changed routines.
   const assignments = new Map();
@@ -125,24 +151,45 @@ export function buildClassRoutineTimingPlan(snapshot, body) {
         // A competing version of the same scope is not a concurrent class.
         if (a.routine.id !== b.routine.id && scopeKey(a.routine) === scopeKey(b.routine)) continue;
         if (a.entry.combined_group_key && a.entry.combined_group_key === b.entry.combined_group_key) continue;
+        // The same teacher may teach one subject lesson to several sections.
+        // Different subjects, year groups, or partially overlapping times remain conflicts.
+        if (sharedSubjectLesson(a, b)) continue;
         conflicts.push(`${a.teacher.teacher_name}: ${DAYS[a.entry.weekday]} ${routineLabel(a.routine)} period ${a.entry.period_number} (${a.entry.start_time.slice(0, 5)}–${a.entry.end_time.slice(0, 5)}) overlaps ${routineLabel(b.routine)} period ${b.entry.period_number} (${b.entry.start_time.slice(0, 5)}–${b.entry.end_time.slice(0, 5)}).`);
       }
     }
   }
-  const customTimings = slots.some((slot) => {
-    const stored = storedSlots.find((item) => Number(item.id) === Number(slot.id));
-    return stored.start_time !== slot.start_time || stored.end_time !== slot.end_time;
+  return [...new Set(conflicts)];
+}
+
+export function buildClassRoutineTimingPlan(snapshot, body) {
+  const updates = body.updates === undefined ? [body] : body.updates;
+  if (!Array.isArray(updates) || !updates.length || updates.length > 20) {
+    throw new AppError("Choose between one and twenty timing updates", 400);
+  }
+  const groups = updates.map((update) => buildTimingGroup(snapshot, update));
+  const targetIds = new Set();
+  for (const group of groups) {
+    for (const routine of group.routines) {
+      if (targetIds.has(routine.id)) throw new AppError("A routine is selected by more than one timing update. Choose non-overlapping groups.", 400);
+      targetIds.add(routine.id);
+    }
+  }
+  const changes = groups.flatMap((group) => group.changes);
+  const byEntry = new Map(changes.map((change) => [change.entry_id, change]));
+  const proposedEntries = snapshot.entries.map((entry) => {
+    const change = byEntry.get(Number(entry.id));
+    return change ? { ...entry, start_time: change.start_time, end_time: change.end_time } : entry;
   });
+  const errors = [...new Set(groups.flatMap((group) => group.errors))];
+  const conflicts = findTeacherConflicts(snapshot, proposedEntries, targetIds);
   const result = {
-    scope, source_template_id: sourceTemplateId, time_slot_template_id: templateId,
-    template_name: template.name, custom_timings: customTimings,
-    routines: targets.map((item) => ({ id: Number(item.id), label: routineLabel(item), status: item.status, old_template_id: item.time_slot_template_id })),
-    changes, changed_count: changes.filter((item) => item.changed).length,
-    errors: [...new Set(errors)], conflicts: [...new Set(conflicts)],
+    ...groups[0], groups,
+    routines: groups.flatMap((group) => group.routines), changes,
+    changed_count: changes.filter((item) => item.changed).length,
+    custom_timings: groups.some((group) => group.custom_timings), errors, conflicts,
   };
-  const hasChanges = result.changed_count > 0 || customTimings || targets.some((item) => Number(item.time_slot_template_id) !== templateId);
   return {
-    ...result, slots, can_apply: !errors.length && !conflicts.length && hasChanges,
-    preview_token: createHash("sha256").update(JSON.stringify({ snapshot, result, slots })).digest("hex"),
+    ...result, can_apply: !errors.length && !conflicts.length && groups.some((group) => group.has_changes),
+    preview_token: createHash("sha256").update(JSON.stringify({ snapshot, result })).digest("hex"),
   };
 }

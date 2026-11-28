@@ -940,6 +940,10 @@ export async function findClassRoutineTeacherConflicts(versionId) {
         ${hasCombinedGroup ? "ce.combined_group_key" : "NULL"} AS conflicting_combined_group_key,
         ne.id AS entry_id,
         ce.id AS conflicting_entry_id,
+        ne.entry_type AS entry_type,
+        ne.subject_id AS subject_id,
+        ce.entry_type AS conflicting_entry_type,
+        ce.subject_id AS conflicting_subject_id,
         nv.class_id,
         nv.section_id,
         nc.name AS class_name,
@@ -1002,6 +1006,13 @@ export async function findClassRoutineTeacherConflicts(versionId) {
       GROUP BY ne.id, ce.id, nt.teacher_id
       HAVING start_time < conflicting_end_time
          AND end_time > conflicting_start_time
+         AND NOT (
+           class_id = conflicting_class_id
+           AND entry_type = 'subject' AND conflicting_entry_type = 'subject'
+           AND subject_id IS NOT NULL AND subject_id = conflicting_subject_id
+           AND start_time = conflicting_start_time
+           AND end_time = conflicting_end_time
+         )
          AND NOT (
            combined_group_key IS NOT NULL
            AND combined_group_key <> ''

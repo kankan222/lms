@@ -189,6 +189,22 @@
   template. The operation matches weekday-specific slots before everyday slots
   by period number, updates all parallel entries, and preserves entry identity,
   teachers, subjects, HS applicability, combined groups, and publication state.
+- Timing preview/apply also accepts an `updates` array (one to twenty disjoint
+  routine/template selections). All proposed entry times are merged before
+  checking conflicts, so HS 1st/2nd Year can change together even when either
+  intermediate schedule would overlap. Selecting the same routine twice is
+  rejected. One transaction saves every group, custom template copy, and audit;
+  any failure rolls back the whole batch. Audit scope remains routine/template,
+  with one audit row per group, so no new schema migration is required.
+- Shared subject lessons are valid across sections/mediums of the same academic
+  class when teacher, session, weekday, subject, and exact start/end time match.
+  Timing preview and class publish checks use that rule. Different subjects,
+  different class/year groups, partial overlaps, and duplicate overlaps inside
+  one routine remain conflicts unless an explicit combined group permits them.
+  No combined-group metadata is invented or rewritten automatically.
+- The timing dialog can add another template, edit each group's times locally,
+  and preview/apply the final schedule together. Editing, adding, or removing
+  a group invalidates the preview. Templates not selected remain unchanged.
 - Template edits do not silently overwrite saved entry times. Software opens
   the bulk timing preview after template edits and provides explicit Change
   Timings / Apply Timings to Routines actions to repair existing mismatches.

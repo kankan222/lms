@@ -6,4 +6,11 @@
 # Ignore root markdown files
 *.md
 !backend/docs/*.md
+backend/modules/routines/*.test.js
+
+tmp
+.agents/
+.codex/
+skills-lock.json
+
 
