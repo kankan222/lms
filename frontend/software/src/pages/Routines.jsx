@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import TopBar from "../components/TopBar";
 import ClassRoutineTimingsDialog from "../components/routines/ClassRoutineTimingsDialog";
+import RoutineTimeInput from "../components/routines/RoutineTimeInput";
+import { formatRoutineTime, formatRoutineTimeText } from "../lib/routineTime";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -319,7 +321,7 @@ function Field({ label, children }) {
 }
 
 function formatRoutineError(message = "") {
-  const text = String(message || "").trim();
+  const text = formatRoutineTimeText(message).trim();
   const isConflict = text.includes(" has a scheduling conflict ");
   const isMissingAssignment = text.includes(" is not assigned for ");
   if (!isConflict && !isMissingAssignment) {
@@ -509,7 +511,7 @@ function ClassRoutineBoard({ routine, templateSlots = [], onSlotClick, showTeach
     const displayPeriodLabel = displayPeriodLabels.get(period);
     return {
       label: displaySlotLabel({ entry: firstEntry, slot: firstSlot, period, displayPeriodLabel }),
-      time: timeSource ? `${String(timeSource.start_time).slice(0, 5)} - ${String(timeSource.end_time).slice(0, 5)}` : "",
+      time: timeSource ? `${formatRoutineTime(timeSource.start_time)} - ${formatRoutineTime(timeSource.end_time)}` : "",
     };
   };
 
@@ -599,7 +601,7 @@ function ClassRoutineDayBoard({ board, weekday, onSlotClick, showTeachers = true
     const displayPeriodLabel = displayPeriodLabels.get(period);
     return {
       label: displaySlotLabel({ entry: firstEntry, period, displayPeriodLabel }),
-      time: firstEntry ? `${String(firstEntry.start_time).slice(0, 5)} - ${String(firstEntry.end_time).slice(0, 5)}` : "",
+      time: firstEntry ? `${formatRoutineTime(firstEntry.start_time)} - ${formatRoutineTime(firstEntry.end_time)}` : "",
     };
   };
 
@@ -755,7 +757,7 @@ function ExamRoutineBoard({ routine }) {
               </div>
             </div>
             <div className="flex items-center justify-center border-l border-border px-2 py-2.5 text-center text-xs font-semibold text-foreground">
-              {timeInputValue(entry.start_time, "--:--")} - {timeInputValue(entry.end_time, "--:--")}
+              {formatRoutineTime(entry.start_time) || "--:--"} - {formatRoutineTime(entry.end_time) || "--:--"}
             </div>
           </div>
         ))}
@@ -3750,8 +3752,8 @@ export default function Routines() {
                           </div>
                           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-6">
                             <Field label="Date"><Input required type="date" value={entry.exam_date} onChange={(event) => updateExamEntry(index, "exam_date", event.target.value)} /></Field>
-                            <Field label="Start"><Input type="time" value={entry.start_time} onChange={(event) => updateExamEntry(index, "start_time", event.target.value)} /></Field>
-                            <Field label="End"><Input type="time" value={entry.end_time} onChange={(event) => updateExamEntry(index, "end_time", event.target.value)} /></Field>
+                            <Field label="Start (AM/PM)"><RoutineTimeInput name={`exam-${index}-start`} aria-label={`Exam row ${index + 1} start (AM/PM)`} value={entry.start_time} onChange={(value) => updateExamEntry(index, "start_time", value)} /></Field>
+                            <Field label="End (AM/PM)"><RoutineTimeInput name={`exam-${index}-end`} aria-label={`Exam row ${index + 1} end (AM/PM)`} value={entry.end_time} onChange={(value) => updateExamEntry(index, "end_time", value)} /></Field>
                             <Field label="Subject">
                               <select
                                 className={selectClassName}
@@ -3865,8 +3867,8 @@ export default function Routines() {
                         <div key={index} className="grid gap-3 rounded-md border border-border bg-muted/20 p-3 md:grid-cols-2 xl:grid-cols-[0.7fr_1.4fr_0.9fr_0.9fr_1fr_1.2fr_auto]">
                           <Field label="Period"><Input required value={slot.period_number} onChange={(event) => updateTemplateSlot(index, "period_number", event.target.value)} /></Field>
                           <Field label="Label"><Input value={slot.label} onChange={(event) => updateTemplateSlot(index, "label", event.target.value)} /></Field>
-                          <Field label="Start"><Input required type="time" value={slot.start_time} onChange={(event) => updateTemplateSlot(index, "start_time", event.target.value)} /></Field>
-                          <Field label="End"><Input required type="time" value={slot.end_time} onChange={(event) => updateTemplateSlot(index, "end_time", event.target.value)} /></Field>
+                          <Field label="Start (AM/PM)"><RoutineTimeInput required name={`slot-${index}-start`} aria-label={`Slot ${index + 1} start (AM/PM)`} value={slot.start_time} onChange={(value) => updateTemplateSlot(index, "start_time", value)} /></Field>
+                          <Field label="End (AM/PM)"><RoutineTimeInput required name={`slot-${index}-end`} aria-label={`Slot ${index + 1} end (AM/PM)`} value={slot.end_time} onChange={(value) => updateTemplateSlot(index, "end_time", value)} /></Field>
                           <Field label="Type"><select className={selectClassName} value={slot.default_entry_type} onChange={(event) => updateTemplateSlot(index, "default_entry_type", event.target.value)}><option value="subject">Subject</option><option value="break">Break</option><option value="activity">Activity</option><option value="free">Free</option></select></Field>
                           <Field label="Day"><select className={selectClassName} value={slot.weekday} onChange={(event) => updateTemplateSlot(index, "weekday", event.target.value)}><option value="">All days</option>{weekdays.map((day) => <option key={day.value} value={day.value}>{day.label}</option>)}</select></Field>
                           <div className="flex items-end justify-end">

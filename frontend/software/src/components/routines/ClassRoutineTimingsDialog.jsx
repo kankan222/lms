@@ -1,14 +1,15 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import RoutineTimeInput from "./RoutineTimeInput";
+import { formatRoutineTime, formatRoutineTimeText } from "../../lib/routineTime";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { applyClassRoutineTimings, getTimeSlotTemplate, previewClassRoutineTimings } from "../../api/routines.api";
 
 const DAYS = ["Every day", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const selectClass = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground dark:bg-input/30";
-const timeRange = (start, end) => `${String(start || "").slice(0, 5)} – ${String(end || "").slice(0, 5)}`;
+const timeRange = (start, end) => `${formatRoutineTime(start)} – ${formatRoutineTime(end)}`;
 
 export default function ClassRoutineTimingsDialog({ target, templates, onClose, onApplied }) {
   const formId = useId();
@@ -98,7 +99,8 @@ export default function ClassRoutineTimingsDialog({ target, templates, onClose, 
     }
   }
 
-  async function applyTimings() {
+  async function applyTimings(event) {
+    if (!event.currentTarget.form.reportValidity()) return;
     setBusy(true);
     setError("");
     try {
@@ -125,7 +127,7 @@ export default function ClassRoutineTimingsDialog({ target, templates, onClose, 
         </DialogHeader>
         <form aria-label="Routine timing changes" onSubmit={previewTimings} className="flex min-h-0 flex-1 flex-col gap-4">
           <div className="min-h-0 space-y-4 overflow-y-auto pr-1">
-            {error ? <div ref={errorRef} tabIndex={-1}><Alert variant="destructive"><AlertTitle>Timing update failed</AlertTitle><AlertDescription className="whitespace-pre-line">{error}</AlertDescription></Alert></div> : null}
+            {error ? <div ref={errorRef} tabIndex={-1}><Alert variant="destructive"><AlertTitle>Timing update failed</AlertTitle><AlertDescription className="whitespace-pre-line">{formatRoutineTimeText(error)}</AlertDescription></Alert></div> : null}
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="routine-timing-scope">Apply to</Label>
@@ -145,14 +147,14 @@ export default function ClassRoutineTimingsDialog({ target, templates, onClose, 
             {loading ? <p className="text-sm text-muted-foreground">Loading timings…</p> : null}
             {slots.length ? (
               <div className="space-y-2">
-                <p className="text-xs text-muted-foreground">You can adjust these times. Edited timings are saved as a separate template for the selected routines. Add or remove periods in Time Slots first.</p>
+                <p className="text-xs text-muted-foreground">Enter times with AM or PM, for example 8:30 AM or 1:20 PM. Edited timings are saved as a separate template for the selected routines. Add or remove periods in Time Slots first.</p>
                 <div className="overflow-x-auto rounded-md border border-border">
                   <table className="w-full text-sm">
                     <thead className="bg-muted/40 text-left"><tr><th className="p-2">Day / period</th><th className="p-2">Start</th><th className="p-2">End</th></tr></thead>
                     <tbody>{slots.map((slot, index) => (
                       <tr key={slot.id} className="border-t border-border">
                         <td className="p-2">{DAYS[Number(slot.weekday || 0)]} · {slot.label || `Period ${slot.period_number}`}</td>
-                        {["start_time", "end_time"].map((field) => <td key={field} className="p-2"><Input type="time" step="1" required disabled={disabled} aria-label={`${DAYS[Number(slot.weekday || 0)]} period ${slot.period_number} ${field === "start_time" ? "start" : "end"}`} value={String(slot[field] || "").slice(0, 8)} onChange={(event) => { setSlots((current) => current.map((item, i) => i === index ? { ...item, [field]: event.target.value } : item)); setPreview(null); }} /></td>)}
+                        {["start_time", "end_time"].map((field) => <td key={field} className="p-2"><RoutineTimeInput name={`slot-${slot.id}-${field}`} required disabled={disabled} aria-label={`${DAYS[Number(slot.weekday || 0)]} period ${slot.period_number} ${field === "start_time" ? "start" : "end"}`} value={slot[field]} onEdit={() => setPreview(null)} onChange={(value) => { setSlots((current) => current.map((item, i) => i === index ? { ...item, [field]: value } : item)); }} /></td>)}
                       </tr>
                     ))}</tbody>
                   </table>
@@ -173,9 +175,8 @@ export default function ClassRoutineTimingsDialog({ target, templates, onClose, 
                     <tbody>{group.slots.map((slot, index) => (
                       <tr key={slot.id} className="border-t border-border">
                         <th scope="row" className="p-2 font-normal">{DAYS[Number(slot.weekday || 0)]} · {slot.label || `Period ${slot.period_number}`}</th>
-                        {["start_time", "end_time"].map((field) => <td key={field} className="p-2"><Input name={`template-${group.id}-slot-${slot.id}-${field}`} type="time" step="1" required aria-label={`${group.name} ${DAYS[Number(slot.weekday || 0)]} ${slot.label || `period ${slot.period_number}`} ${field === "start_time" ? "start" : "end"}`} value={String(slot[field] || "").slice(0, 8)} onChange={(event) => {
-                          setAdditional((current) => current.map((item) => item.id === group.id ? { ...item, slots: item.slots.map((value, i) => i === index ? { ...value, [field]: event.target.value } : value) } : item));
-                          setPreview(null);
+                        {["start_time", "end_time"].map((field) => <td key={field} className="p-2"><RoutineTimeInput name={`template-${group.id}-slot-${slot.id}-${field}`} required aria-label={`${group.name} ${DAYS[Number(slot.weekday || 0)]} ${slot.label || `period ${slot.period_number}`} ${field === "start_time" ? "start" : "end"}`} value={slot[field]} onEdit={() => setPreview(null)} onChange={(time) => {
+                          setAdditional((current) => current.map((item) => item.id === group.id ? { ...item, slots: item.slots.map((value, i) => i === index ? { ...value, [field]: time } : value) } : item));
                         }} /></td>)}
                       </tr>
                     ))}</tbody>
@@ -199,7 +200,7 @@ export default function ClassRoutineTimingsDialog({ target, templates, onClose, 
                 <p className="text-sm font-semibold">{preview.routines.length} routine(s) · {preview.changed_count} saved entries would change</p>
                 <ul className="space-y-1 text-xs text-muted-foreground">{preview.routines.map((routine) => <li key={routine.id}>{routine.label} · {routine.status}</li>)}</ul>
                 {[...preview.errors, ...preview.conflicts].length ? (
-                  <div ref={conflictsRef} tabIndex={-1}><Alert variant="destructive"><AlertTitle>Resolve these issues before applying</AlertTitle><AlertDescription><ul className="list-disc space-y-1 pl-4">{[...preview.errors, ...preview.conflicts].map((message, index) => <li key={index}>{message}</li>)}</ul></AlertDescription></Alert></div>
+                  <div ref={conflictsRef} tabIndex={-1}><Alert variant="destructive"><AlertTitle>Resolve these issues before applying</AlertTitle><AlertDescription><ul className="list-disc space-y-1 pl-4">{[...preview.errors, ...preview.conflicts].map((message, index) => <li key={index}>{formatRoutineTimeText(message)}</li>)}</ul></AlertDescription></Alert></div>
                 ) : !preview.can_apply ? <p className="text-sm text-muted-foreground">These routines already use the selected timings.</p> : <p className="text-sm text-muted-foreground">No teacher conflicts found. Subjects, teachers, and section targeting will be preserved.</p>}
                 {preview.changes.length ? (
                   <div className="overflow-x-auto rounded-md border border-border">

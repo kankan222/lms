@@ -301,6 +301,9 @@ controls and records.
 
 ## Routine PDF Exports
 
+- Routine screens and editors use explicit 12-hour times with AM/PM, independent
+  of browser locale. Keep API/database values as school-local HH:mm[:ss] strings;
+  display formatting must not shift their time zone or change the saved time.
 - Align class/exam routine exports with payment and marksheet documents:
   institution logo, prominent institution name, school/HS section heading,
   bordered details, restrained navy/neutral colors, and crisp table borders.

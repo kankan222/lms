@@ -14,6 +14,12 @@ Update this file after every meaningful implementation change.
 
 ## Completed
 
+- Restored explicit AM/PM times in software routine editors, boards, timing
+  previews and conflict messages (2026-11-30). Browser locale no longer controls
+  the routine input format; API/database clock values remain canonical 24-hour
+  strings. Software lint/build and a mocked browser Preview/Apply check passed,
+  including noon/midnight, seconds and invalid-input blocking. This scoped
+  formatting fix does not resolve the outstanding routine workflow audit.
 - Fixed coordinated class routine timing changes (2026-11-28): timing
   Preview/Apply now validates up to twenty disjoint routine/template groups as
   one final schedule and commits all groups/custom templates/audits in one
