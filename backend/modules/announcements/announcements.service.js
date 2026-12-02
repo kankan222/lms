@@ -2,6 +2,7 @@ import AppError from "../../core/errors/AppError.js";
 import { inflateRawSync } from "node:zlib";
 import * as notificationService from "../notifications/notification.service.js";
 import * as repo from "./announcements.repository.js";
+import { sendDltSms } from "../../core/sms/fast2sms.js";
 
 const DELIVERY_MODES = new Set(["online", "offline_sms", "both"]);
 const STATUSES = new Set(["draft", "scheduled"]);
@@ -13,7 +14,6 @@ const PLACEHOLDER_STYLES = new Set(["var", "alp", "mixed"]);
 const PLACEHOLDER_TYPES = new Set(["text", "date", "holiday", "number"]);
 const HOLIDAY_CATEGORY_SLUGS = new Set(["holiday", "festival", "vacation"]);
 const HOLIDAY_NAME_CATEGORIES = new Set(["holiday", "festival", "vacation", "event", "other"]);
-const FAST2SMS_DLT_URL = "https://www.fast2sms.com/dev/bulkV2";
 
 function requiredString(value, field) {
   const text = String(value || "").trim();
@@ -167,14 +167,6 @@ function normalizeSmsVariablesForTemplate(template, input = {}) {
     variables: normalized,
     renderedBody: renderTemplateContent(template.template_content, values),
   };
-}
-
-function isProductionEnvironment() {
-  return String(process.env.NODE_ENV || "").trim().toLowerCase() === "production";
-}
-
-function allowNonProductionSms() {
-  return String(process.env.SMS_ALLOW_NON_PRODUCTION || "").trim().toLowerCase() === "true";
 }
 
 function requireConfig(name) {
@@ -897,52 +889,8 @@ function extractDeliveryEvents(payload) {
 }
 
 async function sendFast2SmsDlt({ job, recipient }) {
-  if (!isProductionEnvironment() && !allowNonProductionSms()) {
-    return {
-      skipped: true,
-      provider_status: "skipped_non_production",
-      provider_message_id: null,
-    };
-  }
-
-  if (String(process.env.SMS_PROVIDER || "fast2sms").toLowerCase() !== "fast2sms") {
-    throw new AppError("SMS_PROVIDER must be fast2sms", 500);
-  }
-
-  const senderId = job.header || process.env.SMS_SENDER_ID;
-  if (!senderId) throw new AppError("SMS sender id is not configured", 500);
-  const providerTemplateId = job.provider_template_id || job.dlt_template_id;
-  if (!providerTemplateId) throw new AppError("SMS provider template id is not configured", 500);
-
-  const body = {
-    route: "dlt",
-    sender_id: senderId,
-    message: providerTemplateId,
-    variables_values: buildVariableValues(job),
-    numbers: recipient.phone,
-    flash: 0,
-  };
-  if (job.brand_dlt_id || process.env.SMS_ENTITY_ID) body.entity_id = job.brand_dlt_id || process.env.SMS_ENTITY_ID;
-
-  const response = await fetch(FAST2SMS_DLT_URL, {
-    method: "POST",
-    headers: {
-      authorization: requireConfig("SMS_API_KEY"),
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify(body),
-  });
-  const payload = await response.json().catch(() => ({}));
-  const message = payload?.message || payload?.error || payload?.return || "Could not send SMS";
-  if (!response.ok || payload?.return === false) {
-    throw new AppError(Array.isArray(message) ? message.join(", ") : String(message), response.status || 502);
-  }
-  return {
-    provider_status: payload?.message ? String(Array.isArray(payload.message) ? payload.message.join(", ") : payload.message) : "accepted",
-    provider_message_id: payload?.request_id || payload?.message_id || null,
-    payload,
-  };
+  return sendDltSms({ ...job, provider_template_id: job.provider_template_id || job.dlt_template_id,
+    variables_values: buildVariableValues(job), phone: recipient.phone });
 }
 
 export async function dispatchSmsJob(id, options = {}) {
@@ -975,7 +923,7 @@ export async function dispatchSmsJob(id, options = {}) {
       sent += 1;
     } catch (err) {
       lastError = err.message || "Could not send SMS";
-      const retryable = recipient.attempt_count + 1 < (Number(process.env.ANNOUNCEMENT_SMS_MAX_ATTEMPTS) || 3);
+      const retryable = !err.uncertain && recipient.attempt_count + 1 < (Number(process.env.ANNOUNCEMENT_SMS_MAX_ATTEMPTS) || 3);
       await repo.markSmsRecipientFailed(recipient.id, lastError, retryable);
       failed += 1;
     }

@@ -71,6 +71,22 @@ Do not modify the following unless explicitly instructed:
 - Uploaded production-like files unless the task is specifically file
   cleanup or upload handling.
 
+## Cleanup After Implementation
+
+- After validation, delete test files created for the current implementation
+  unless the user explicitly asks to retain them.
+- Remove temporary fixtures, verification scripts, screenshots, sample outputs,
+  debug logs, and other unnecessary files created during the task before delivery.
+- Remove test-only npm commands and update documentation so it does not refer
+  to deleted files or advertise commands that no longer work.
+- Record the validation performed and its results before removing the test files;
+  distinguish completed checks from checks that can still be rerun.
+- Limit cleanup to files created by the current task. Preserve pre-existing tests,
+  user files, required application code, migrations, dependencies, and requested
+  deliverables unless their removal is explicitly authorized.
+- Keep active audit/checklist files until their own completion or removal rules
+  are satisfied. Cleanup must not bypass protected-file rules.
+
 ## Keeping Docs in Sync
 
 Update the relevant context file whenever implementation changes:
@@ -90,6 +106,7 @@ Update the relevant context file whenever implementation changes:
 2. No invariant defined in `architecture.md` was violated
 3. `progress-tracker.md` reflects the completed work
 4. Relevant validation has been run or explicitly documented as not run
+5. Implementation test files and unnecessary task artifacts have been cleaned up
 
 ## Production Release Rules
 

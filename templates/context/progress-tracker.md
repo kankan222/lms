@@ -8,11 +8,70 @@ Update this file after every meaningful implementation change.
 
 ## Current Goal
 
+- Attendance SMS setup remains pending (2026-12-02): user will register English/
+  Assamese templates in Announcements, then link them in Attendance Notify.
+  Provider IDs/header, actual template mapping, deployment migration and live
+  delivery testing require that setup; no sample templates or IDs are seeded.
+
 - Upgrade messaging into a production-ready text, photo, document, and
   voice system across internal web and mobile while preserving existing
   conversations and backend authorization boundaries.
 
 ## Completed
+
+- Restored 12-hour routine time picking (2026-12-02): shared time fields retain
+  typing and now offer clock-button Hour/Minute/AM-PM choices using existing
+  Popover/native selects. Timing changes, Time Slots and exam editors share it.
+  Canonical API times and the simple Save workflow remain intact. Software
+  lint/build and mocked browser checks passed, including noon/midnight, seconds,
+  empty and disabled/read-only fields, invalid input recovery, keyboard dismissal/
+  focus return and dark phone-width layout. Temporary check files removed;
+  architecture and audit updated. No backend or live data changes.
+- Simplified routine timing changes at the user's request (2026-12-02): select
+  one routine or all using its time slots, edit AM/PM times, Save. Removed
+  teacher/period overlap and break/class mismatch checks from timing saves,
+  Preview/Apply/batch controls and automatic follow-up after Time Slots saves.
+  Valid time/period mapping checks, permissions, atomic saving and audit remain.
+  Publish validation is unchanged. Software lint/build, 13 synthetic backend
+  checks and mocked Chromium form checks passed (one/all direct saves, AM/PM,
+  invalid input, focused server errors and dark phone layout). Test scripts and
+  screenshot removed after use. No live database writes. Broader routine audit
+  findings remain open; architecture and checklist updated to supersede the
+  earlier coordinated timing-preview workflow.
+- Aligned web Attendance dropdown dark-mode styling with existing input controls
+  (2026-12-02), including filters, SMS configuration and pagination. Native menus
+  explicitly follow the app theme. Software lint/build passed; mocked Chromium
+  verified 12 visible selectors through light/dark/light switching. Removed the
+  temporary check script; no attendance logic or mobile changes.
+- Added the user's cleanup rule to AI workflow instructions (2026-12-02): remove
+  implementation-created test files and unnecessary task artifacts after validation,
+  clean up their commands/docs, preserve results, and protect required/pre-existing
+  files and active audits. Documentation-only change.
+- Removed the four attendance SMS test files and their npm script after use,
+  as requested (2026-12-02). Operational docs retain the actual earlier results
+  and no longer advertise a removed test command. Temporary browser scripts and
+  screenshots had already been cleaned up. Application code is unchanged.
+- Matched Attendance pagination design to the existing table/footer patterns
+  (2026-12-02): neutral web footer and compact native footer, labelled Rows per
+  page selector, row summary and page navigation. Removed native coloured size
+  chips. Software lint/build, mobile typecheck and mocked real-page browser checks
+  passed; inspected light/dark footer captures. No backend or paging-mode change.
+- Aligned Attendance Review/Notify pagination below the session lists on web and
+  mobile (2026-12-02). Removed duplicated/misplaced web controls; kept page size
+  available in the Review/Notify footer on single-page results. Software lint/build
+  and mobile typecheck passed. No attendance API or data changes.
+- Implemented attendance SMS (2026-12-02): approved absence preview/queue, saved
+  English/Assamese template links and variable ordering, parent phone resolution
+  without requiring app accounts, immutable message snapshots, duplicate guard,
+  independent app messages and SMS, and history/retry on software/mobile. Existing
+  SMS cron callback processes both queues using shared Fast2SMS transport. Claims,
+  bounded safe retries, uncertain crash/timeout handling and optional delivery
+  polling distinguish acceptance from delivery. Added an additive empty-table
+  migration and backend/docs/attendance-sms.md. No live migration or SMS performed.
+  Validation passed: 18 backend checks including local temporary-table MySQL and
+  announcement dispatch compatibility, permission-route tests, software lint/build,
+  mobile typecheck and mocked Chromium language-link/preview/queue workflow.
+  Actual provider registration/delivery and native-device testing remain pending.
 
 - Restored explicit AM/PM times in software routine editors, boards, timing
   previews and conflict messages (2026-11-30). Browser locale no longer controls

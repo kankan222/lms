@@ -1,8 +1,16 @@
 import express from "express";
 import { requirePermission } from "../../core/rbac/rbac.middleware.js";
 import * as controller from "./attendance.controller.js";
+import * as sms from "./attendance.sms.controller.js";
 
 const router = express.Router();
+
+router.get("/students/sms/config", requirePermission("student_attendance.notify"), sms.configuration);
+router.put("/students/sms/config", requirePermission("student_attendance.notify"), requirePermission("announcement_templates.manage"), sms.configure);
+router.post("/students/:sessionId/sms/preview", requirePermission("student_attendance.notify"), sms.preview);
+router.post("/students/:sessionId/sms/queue", requirePermission("student_attendance.notify"), sms.queue);
+router.get("/students/:sessionId/sms", requirePermission("student_attendance.notify"), sms.history);
+router.post("/students/:sessionId/sms/:id/retry", requirePermission("student_attendance.notify"), sms.retry);
 
 function requireAnyPermission(permissions) {
   return (req, res, next) => {

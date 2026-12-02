@@ -183,38 +183,37 @@
   only when it has no non-Free entry, and occupied entries take display
   priority over any saved Free rows while retaining those rows in tooltips.
 
-- Class routine timing changes use a dedicated preview/apply operation guarded
+- Class routine timing changes use a direct save operation guarded
   by both `routines.manage` and `routines.publish`. Admins may update one
   draft/published routine or every draft/published routine using its original
   template. The operation matches weekday-specific slots before everyday slots
   by period number, updates all parallel entries, and preserves entry identity,
   teachers, subjects, HS applicability, combined groups, and publication state.
-- Timing preview/apply also accepts an `updates` array (one to twenty disjoint
-  routine/template selections). All proposed entry times are merged before
-  checking conflicts, so HS 1st/2nd Year can change together even when either
-  intermediate schedule would overlap. Selecting the same routine twice is
-  rejected. One transaction saves every group, custom template copy, and audit;
-  any failure rolls back the whole batch. Audit scope remains routine/template,
-  with one audit row per group, so no new schema migration is required.
+- The timing dialog selects this routine or all routines using the same template,
+  edits AM/PM times, and saves in one step. Teacher assignments, teacher conflicts,
+  overlapping periods and break/class differences do not block timing saves.
+  Valid times (end after start), existing periods and valid targets are required.
+  Every parallel entry in each selected period receives the same times.
+  The API retains optional preview and multi-group payload compatibility, but
+  no preview token is required to save. A supplied token still detects stale
+  previews. Duplicate group targets are rejected. All writes remain atomic.
+- Web routine time fields retain typed AM/PM entry and provide a clock-button
+  picker with explicit hour, minute and AM/PM choices through the existing
+  Popover primitive and native selects. This shared control covers routine
+  timing changes, Time Slots and exam editors. API clock values remain 24-hour
+  strings; existing nonzero seconds are preserved and selectable in the picker.
 - Shared subject lessons are valid across sections/mediums of the same academic
   class when teacher, session, weekday, subject, and exact start/end time match.
-  Timing preview and class publish checks use that rule. Different subjects,
+  Class publish checks use that rule. Different subjects,
   different class/year groups, partial overlaps, and duplicate overlaps inside
   one routine remain conflicts unless an explicit combined group permits them.
   No combined-group metadata is invented or rewritten automatically.
-- The timing dialog can add another template, edit each group's times locally,
-  and preview/apply the final schedule together. Editing, adding, or removing
-  a group invalidates the preview. Templates not selected remain unchanged.
-- Template edits do not silently overwrite saved entry times. Software opens
-  the bulk timing preview after template edits and provides explicit Change
-  Timings / Apply Timings to Routines actions to repair existing mismatches.
+- Template edits do not silently overwrite saved entry times or open a follow-up
+  dialog. Change Times / Change Routine Times explicitly opens the timing form.
   Custom timings create a separate template so synthetic Break/Free periods
-  stay aligned. Missing periods, break/class remapping, invalid/overlapping
-  periods, and teacher conflicts block apply rather than dropping content.
-- Timing preview/apply takes a short transaction lock on templates, active
-  class routines, entries, and teacher links. A snapshot fingerprint rejects
-  stale previews; apply revalidates the complete proposed schedule, including
-  simultaneous target changes and intra-routine teacher conflicts, and commits
+  stay aligned. Missing periods block saving rather than dropping content.
+- Timing saves take a short transaction lock on templates, active
+  class routines and entries, validate time values and period mappings, and commit
   timings plus an audit record atomically. This intentionally serializes bulk
   timing operations; it is not used for ordinary viewing. Audit records live
   in `class_routine_timing_audits` and retain actor, affected routines, and
@@ -279,6 +278,30 @@
   canonical routine for each resolved class scope, while exam routine imports
   should create draft routines. Imports should expose unresolved class,
   section, subject, teacher, and conflict mappings before save.
+
+## Attendance SMS Model
+
+- Attendance SMS uses existing announcement SMS template records; it never creates
+  templates automatically. Admins link English/Assamese templates and map exactly
+  three variables to student name, attendance-session class and section. Template
+  configuration requires both student_attendance.notify and
+  announcement_templates.manage; preview, queue and history require notify.
+- Existing in-app absence messaging remains a separate action. Phone SMS is
+  explicitly previewed and queued for selected approved absences, with parent
+  phone recipients independent of app-account availability. These absence notices
+  say today, so preview and worker reject registers from other school-local days.
+- attendance_sms_queue snapshots the selected language, template/provider IDs,
+  message values, phone and actor. A session/student/normalized-phone unique key
+  prevents duplicates, including repeat sends in another language; siblings retain
+  separate notices. No template or environment IDs are seeded by the feature.
+- The existing announcement SMS cron callback also processes the attendance queue.
+  Individual rows are claimed atomically across processes. Known transient provider
+  rejections retry with a delay; timeout/crash outcomes remain uncertain for manual
+  verification rather than automatically risking duplicate delivery. Provider
+  acceptance is distinct from delivery; optional configured delivery-report polling
+  updates confirmation. Nonproduction sends are skipped unless explicitly enabled.
+- Migration 20261202_attendance_sms.sql must precede the new UI/worker. This feature
+  does not activate sends, register provider templates or alter real .env files.
 
 ## Announcement Model
 

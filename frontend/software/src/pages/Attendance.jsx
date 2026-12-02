@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import TopBar from "../components/TopBar";
 import DataTable from "../components/DataTable";
+import AttendanceSmsPanel from "../components/attendance/AttendanceSmsPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "../components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,7 +37,7 @@ import { usePermissions } from "../hooks/usePermissions";
 import { formatReadableDate, formatReadableDateTime } from "../lib/dateTime";
 
 const FIELD_CLASSNAME =
-  "w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground shadow-xs outline-hidden transition focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-60";
+  "w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-input/30 [color-scheme:light] dark:[color-scheme:dark] [&_option]:bg-background [&_option]:text-foreground";
 const ATTENDANCE_LOG_ROWS_PER_PAGE_OPTIONS = [10, 20, 50, 100];
 const STUDENT_ATTENDANCE_ROWS_PER_PAGE_OPTIONS = [10, 25, 50, 100];
 const DEFAULT_STUDENT_ATTENDANCE_ROWS_PER_PAGE = 10;
@@ -1506,48 +1507,46 @@ export default function Attendance() {
   }) {
     const startRow = totalRows === 0 ? 0 : (page - 1) * rowsPerPage + 1;
     const endRow = Math.min(page * rowsPerPage, totalRows);
+    const rowsSelectId = `attendance-${label.toLowerCase().replace(/\s+/g, "-")}-page-size`;
 
     return (
-      <div className="flex flex-col gap-3 rounded-lg border bg-muted/20 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+      <nav aria-label={`${label} pagination`} className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-card px-4 py-3 text-foreground">
         <p className="text-sm text-muted-foreground">
-          {label}: {startRow}-{endRow} of {totalRows}
+          Showing {startRow}-{endRow} of {totalRows}
         </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <Label className="text-xs text-muted-foreground">Rows</Label>
-          <select
-            className={`${FIELD_CLASSNAME} h-9 w-[88px] py-1`}
-            value={rowsPerPage}
-            onChange={(event) => onRowsPerPageChange(Number(event.target.value))}
-          >
-            {STUDENT_ATTENDANCE_ROWS_PER_PAGE_OPTIONS.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => onPageChange(Math.max(1, page - 1))}
-            disabled={page <= 1}
-          >
-            Previous
-          </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Label htmlFor={rowsSelectId} className="text-sm text-muted-foreground">Rows per page</Label>
+            <select
+              id={rowsSelectId}
+              className="rounded-lg border border-border bg-background px-2 py-1 text-sm text-foreground shadow-sm outline-none transition-colors hover:bg-muted focus:border-ring focus:ring-2 focus:ring-ring/40 dark:bg-input/30 dark:hover:bg-input/50 [color-scheme:light] dark:[color-scheme:dark]"
+              value={rowsPerPage}
+              onChange={(event) => onRowsPerPageChange(Number(event.target.value))}
+            >
+              {STUDENT_ATTENDANCE_ROWS_PER_PAGE_OPTIONS.map((option) => (
+                <option key={option} value={option} className="bg-background text-foreground">{option}</option>
+              ))}
+            </select>
+          </div>
           <span className="text-sm text-muted-foreground">
             Page {page} of {totalPages}
           </span>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => onPageChange(Math.min(totalPages, page + 1))}
-            disabled={page >= totalPages}
-          >
-            Next
-          </Button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="rounded-lg border border-border bg-background px-3 py-1 text-sm text-foreground shadow-sm transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 dark:hover:bg-input/50"
+              onClick={() => onPageChange(Math.max(1, page - 1))}
+              disabled={page <= 1}
+            >Prev</button>
+            <button
+              type="button"
+              className="rounded-lg border border-border bg-background px-3 py-1 text-sm text-foreground shadow-sm transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 dark:hover:bg-input/50"
+              onClick={() => onPageChange(Math.min(totalPages, page + 1))}
+              disabled={page >= totalPages}
+            >Next</button>
+          </div>
         </div>
-      </div>
+      </nav>
     );
   }
 
@@ -1850,16 +1849,6 @@ export default function Attendance() {
                     {approvedLoading ? "Refreshing..." : "Refresh"}
                   </Button>
                 </div>
-
-                {renderStudentAttendancePagination({
-                  label: "Review rows",
-                  page: pendingPage,
-                  rowsPerPage: pendingRowsPerPage,
-                  totalRows: filteredPendingRows.length,
-                  totalPages: pendingTotalPages,
-                  onPageChange: setPendingPage,
-                  onRowsPerPageChange: setPendingRowsPerPage,
-                })}
 
                 <div className="rounded-xl border">
                   <table className="w-full text-sm">
@@ -2261,17 +2250,15 @@ export default function Attendance() {
                   </table>
                 </div>
 
-                {filteredPendingRows.length > pendingRowsPerPage
-                  ? renderStudentAttendancePagination({
-                      label: "Review rows",
-                      page: pendingPage,
-                      rowsPerPage: pendingRowsPerPage,
-                      totalRows: filteredPendingRows.length,
-                      totalPages: pendingTotalPages,
-                      onPageChange: setPendingPage,
-                      onRowsPerPageChange: setPendingRowsPerPage,
-                    })
-                  : null}
+                {renderStudentAttendancePagination({
+                  label: "Review rows",
+                  page: pendingPage,
+                  rowsPerPage: pendingRowsPerPage,
+                  totalRows: filteredPendingRows.length,
+                  totalPages: pendingTotalPages,
+                  onPageChange: setPendingPage,
+                  onRowsPerPageChange: setPendingRowsPerPage,
+                })}
               </div>
 
               <div className="rounded-xl border bg-card p-4 space-y-4">
@@ -2376,6 +2363,8 @@ export default function Attendance() {
 
         {canNotifyParents ? (
           <TabsContent value="parent-messages" className="mt-4 space-y-4">
+            <AttendanceSmsPanel key={selectedApprovedId || "sms-config"} sessionId={selectedApprovedId}
+              studentIds={notifyForm.student_ids} canConfigure={can("announcement_templates.manage")} />
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_460px]">
               <div className="rounded-xl border bg-card p-4 space-y-4">
                 <div className="flex items-center justify-between">
@@ -2509,16 +2498,6 @@ export default function Attendance() {
                   {notifyAppliedRange.to || "-"}.
                 </p>
 
-                {renderStudentAttendancePagination({
-                  label: "Notify rows",
-                  page: notifyPage,
-                  rowsPerPage: notifyRowsPerPage,
-                  totalRows: filteredApprovedRows.length,
-                  totalPages: notifyTotalPages,
-                  onPageChange: setNotifyPage,
-                  onRowsPerPageChange: setNotifyRowsPerPage,
-                })}
-
                 <div className="rounded-xl border">
                   <table className="w-full text-sm">
                     <thead className="border-b bg-secondary">
@@ -2561,17 +2540,15 @@ export default function Attendance() {
                   </table>
                 </div>
 
-                {filteredApprovedRows.length > notifyRowsPerPage
-                  ? renderStudentAttendancePagination({
-                      label: "Notify rows",
-                      page: notifyPage,
-                      rowsPerPage: notifyRowsPerPage,
-                      totalRows: filteredApprovedRows.length,
-                      totalPages: notifyTotalPages,
-                      onPageChange: setNotifyPage,
-                      onRowsPerPageChange: setNotifyRowsPerPage,
-                    })
-                  : null}
+                {renderStudentAttendancePagination({
+                  label: "Notify rows",
+                  page: notifyPage,
+                  rowsPerPage: notifyRowsPerPage,
+                  totalRows: filteredApprovedRows.length,
+                  totalPages: notifyTotalPages,
+                  onPageChange: setNotifyPage,
+                  onRowsPerPageChange: setNotifyRowsPerPage,
+                })}
               </div>
 
               <div className="rounded-xl border bg-card p-4 space-y-4">

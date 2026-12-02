@@ -2285,9 +2285,6 @@ export default function Routines() {
       showNotice(editingTemplateId ? "Time slot template updated." : "Time slot template created.");
       resetTemplateDialog();
       await loadRoutineData();
-      if (editingTemplateId && canChangeTimings) {
-        setTimingTarget({ time_slot_template_id: editingTemplateId, source_template_id: editingTemplateId });
-      }
     } catch (err) {
       showError(err.message || "Failed to save time slot template");
     }
@@ -2615,7 +2612,7 @@ export default function Routines() {
           onClose={() => setTimingTarget(null)}
           onApplied={async (result) => {
             setTimingTarget(null);
-            showNotice(`Timings updated for ${result.routine_count} routine(s).`);
+            showNotice(`Times saved for ${result.routine_count} routine(s).`);
             await loadRoutineData();
             if (classViewMode === "day") await loadClassRoutineBoardData(filters, selectedClassDay);
           }}
@@ -3036,7 +3033,7 @@ export default function Routines() {
                     {classViewMode === "week" && canChangeTimings && ["draft", "published"].includes(selectedClassRoutine?.status) ? (
                       <Button size="sm" variant="outline" onClick={() => setTimingTarget({ routine_id: selectedClassRoutine.id, time_slot_template_id: selectedClassRoutine.time_slot_template_id })}>
                         <Clock className="mr-2 size-4" />
-                        Change Timings
+                        Change Times
                       </Button>
                     ) : null}
                     {selectedClassRoutine?.id ? (
@@ -3911,7 +3908,7 @@ export default function Routines() {
                     {canChangeTimings ? (
                       <Button size="sm" variant="outline" onClick={() => setTimingTarget({ time_slot_template_id: template.id, source_template_id: template.id })}>
                         <Clock className="mr-2 size-4" />
-                        Apply Timings to Routines
+                        Change Routine Times
                       </Button>
                     ) : null}
                     <Button size="sm" variant="outline" onClick={() => handleDeleteTemplate(template)}>

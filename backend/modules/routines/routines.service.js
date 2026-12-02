@@ -13,11 +13,11 @@ export function previewClassRoutineTimings(body) {
 export function applyClassRoutineTimings(body, userId) {
   return withClassRoutineTimingSnapshot(async (snapshot, save) => {
     const plan = buildClassRoutineTimingPlan(snapshot, body);
-    if (!body.preview_token || body.preview_token !== plan.preview_token) {
-      throw new AppError("The routine or template changed since your preview. Preview the timings again before applying.", 409);
+    if (body.preview_token && body.preview_token !== plan.preview_token) {
+      throw new AppError("The routine or time slots changed. Reload the times and save again.", 409);
     }
     if (!plan.can_apply) {
-      throw new AppError([...plan.errors, ...plan.conflicts].join("\n") || "No timing changes to apply", 400);
+      throw new AppError(plan.errors.join("\n") || "Could not save routine times", 400);
     }
     return save(plan, userId);
   });

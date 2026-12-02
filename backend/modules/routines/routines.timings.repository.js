@@ -1,7 +1,7 @@
 import { pool } from "../../database/pool.js";
 
-// The preview and apply use the same locked read. Apply rechecks its preview token
-// before writing, so edits made since the preview cannot silently be overwritten.
+// Build and save the timing plan under one lock. Older clients may optionally
+// provide a preview token; direct saves do not require a separate preview.
 export async function withClassRoutineTimingSnapshot(work) {
   const conn = await pool.getConnection();
   try {
@@ -23,15 +23,7 @@ export async function withClassRoutineTimingSnapshot(work) {
       LEFT JOIN subjects sub ON sub.id = e.subject_id
       WHERE v.status IN ('draft', 'published') ORDER BY e.id FOR UPDATE
     `);
-    const [teachers] = await conn.query(`
-      SELECT et.*, t.name AS teacher_name
-      FROM class_routine_entry_teachers et
-      JOIN class_routine_entries e ON e.id = et.routine_entry_id
-      JOIN class_routine_versions v ON v.id = e.routine_version_id
-      JOIN teachers t ON t.id = et.teacher_id
-      WHERE v.status IN ('draft', 'published') ORDER BY et.id FOR UPDATE
-    `);
-    const snapshot = { templates, slots, routines, entries, teachers };
+    const snapshot = { templates, slots, routines, entries };
     const result = await work(snapshot, async (plan, userId) => {
       const auditIds = [];
       const templateIds = [];

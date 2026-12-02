@@ -71,3 +71,10 @@ export async function notifyAbsentParents(sessionId, data) {
     body: JSON.stringify(data),
   });
 }
+
+export const getAttendanceSmsConfig = () => apiRequest("/attendance/students/sms/config");
+export const saveAttendanceSmsConfig = (body) => apiRequest("/attendance/students/sms/config", { method: "PUT", body: JSON.stringify(body) });
+export const previewAttendanceSms = (id, body) => apiRequest(`/attendance/students/${id}/sms/preview`, { method: "POST", body: JSON.stringify(body) });
+export const queueAttendanceSms = (id, body) => apiRequest(`/attendance/students/${id}/sms/queue`, { method: "POST", body: JSON.stringify(body) });
+export const getAttendanceSmsHistory = (id) => apiRequest(`/attendance/students/${id}/sms`);
+export const retryAttendanceSms = (sessionId, id) => apiRequest(`/attendance/students/${sessionId}/sms/${id}/retry`, { method: "POST" });

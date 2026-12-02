@@ -17,6 +17,7 @@ import TopNotice from "../../components/feedback/TopNotice";
 import { ClassStructureItem, getClassStructure } from "../../services/classesService";
 import DateField from "../../components/form/DateField";
 import SelectField from "../../components/form/SelectField";
+import AttendanceSmsPanel from "../../components/attendance/AttendanceSmsPanel";
 import {
   AbsenceMessageTemplate,
   getAbsenceMessageTemplates,
@@ -156,25 +157,18 @@ function PaginationBar({
 
   return (
     <View style={styles.paginationCard}>
-      <Text style={styles.detailText}>
-        Showing {startRow}-{endRow} of {totalRows}
-      </Text>
-      <View style={styles.paginationRows}>
-        <Text style={styles.paginationLabel}>Rows</Text>
-        {ATTENDANCE_PAGE_SIZE_OPTIONS.map((option) => (
-          <Pressable
-            key={option}
-            style={[styles.pageSizeChip, pageSize === option && styles.pageSizeChipActive]}
-            onPress={() => onPageSizeChange(option)}
-          >
-            <Text style={[styles.pageSizeChipText, pageSize === option && styles.pageSizeChipTextActive]}>
-              {option}
-            </Text>
-          </Pressable>
-        ))}
+      <View style={styles.paginationSummaryRow}>
+        <Text style={styles.paginationLabel}>Showing {startRow}-{endRow} of {totalRows}</Text>
+        <View style={styles.paginationPageSize}>
+          <SelectField label="Rows per page" value={pageSize}
+            options={ATTENDANCE_PAGE_SIZE_OPTIONS.map((option) => ({ label: String(option), value: option }))}
+            onChange={(value) => onPageSizeChange(Number(value))} allowClear={false} />
+        </View>
       </View>
       <View style={styles.paginationRows}>
         <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: page <= 1 }}
           style={[styles.pageNavButton, page <= 1 && styles.btnDisabled]}
           onPress={() => onPageChange(Math.max(1, page - 1))}
           disabled={page <= 1}
@@ -183,6 +177,8 @@ function PaginationBar({
         </Pressable>
         <Text style={styles.paginationLabel}>Page {page} of {totalPages}</Text>
         <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: page >= totalPages }}
           style={[styles.pageNavButton, page >= totalPages && styles.btnDisabled]}
           onPress={() => onPageChange(Math.min(totalPages, page + 1))}
           disabled={page >= totalPages}
@@ -943,6 +939,7 @@ export default function AttendanceTab() {
 
       {activeTab === "review" ? <>
         <SectionCard title="Pending Approval" hint={`${pendingRows.length} pending`}>
+          {pendingLoading ? <ActivityIndicator size="large" color="#0f172a" /> : pendingRows.length ? paginatedPendingRows.map((row) => <Pressable key={row.id} style={styles.sessionCard} onPress={() => openSessionDetails(Number(row.id), "pending")}><View style={styles.rowBetween}><Text style={styles.sessionTitle}>{row.class_name || "-"} / {row.section_name || "-"}</Text><StatusBadge status={row.approval_status || "pending"} /></View><Text style={styles.detailText}>{formatDate(row.date)} • Absent: {row.absent_count || 0}</Text><Text style={styles.detailText}>Submitted by {row.submitted_by_username || "-"}</Text></Pressable>) : <Text style={styles.emptyText}>No pending sessions found.</Text>}
           <PaginationBar
             page={pendingPage}
             pageSize={pendingPageSize}
@@ -951,7 +948,6 @@ export default function AttendanceTab() {
             onPageChange={setPendingPage}
             onPageSizeChange={setPendingPageSize}
           />
-          {pendingLoading ? <ActivityIndicator size="large" color="#0f172a" /> : pendingRows.length ? paginatedPendingRows.map((row) => <Pressable key={row.id} style={styles.sessionCard} onPress={() => openSessionDetails(Number(row.id), "pending")}><View style={styles.rowBetween}><Text style={styles.sessionTitle}>{row.class_name || "-"} / {row.section_name || "-"}</Text><StatusBadge status={row.approval_status || "pending"} /></View><Text style={styles.detailText}>{formatDate(row.date)} • Absent: {row.absent_count || 0}</Text><Text style={styles.detailText}>Submitted by {row.submitted_by_username || "-"}</Text></Pressable>) : <Text style={styles.emptyText}>No pending sessions found.</Text>}
         </SectionCard>
         <SectionCard title="Review Details" hint={selectedPending ? "Selected" : "Choose a session"}>
           {selectedPending ? <>
@@ -1066,14 +1062,6 @@ export default function AttendanceTab() {
             <ActivityIndicator size="large" color={theme.text} />
           ) : filteredApprovedRows.length ? (
             <>
-              <PaginationBar
-                page={approvedPage}
-                pageSize={approvedPageSize}
-                totalRows={filteredApprovedRows.length}
-                totalPages={approvedTotalPages}
-                onPageChange={setApprovedPage}
-                onPageSizeChange={setApprovedPageSize}
-              />
               {paginatedApprovedRows.map((row) => {
                 const selected = Number(selectedApproved?.id) === Number(row.id);
                 return (
@@ -1099,6 +1087,14 @@ export default function AttendanceTab() {
                   </Pressable>
                 );
               })}
+              <PaginationBar
+                page={approvedPage}
+                pageSize={approvedPageSize}
+                totalRows={filteredApprovedRows.length}
+                totalPages={approvedTotalPages}
+                onPageChange={setApprovedPage}
+                onPageSizeChange={setApprovedPageSize}
+              />
             </>
           ) : (
             <Text style={styles.emptyText}>
@@ -1119,6 +1115,7 @@ export default function AttendanceTab() {
               <Text style={styles.inputLabel}>Absent Students</Text>
               {(selectedApproved.rows || []).filter((row) => row.status === "absent").map((row) => { const checked = notifyForm.student_ids.includes(Number(row.student_id)); return <Pressable key={row.id} style={[styles.selectionRow, checked && styles.selectionRowActive]} onPress={() => setNotifyForm((prev) => ({ ...prev, student_ids: checked ? prev.student_ids.filter((id) => id !== Number(row.student_id)) : [...prev.student_ids, Number(row.student_id)] }))}><Text style={styles.studentName}>{row.student_name}</Text><Text style={styles.detailText}>{checked ? "Selected" : "Tap to send"}</Text></Pressable>; })}
               <Pressable style={styles.successBtn} onPress={handleNotifyParents} disabled={notifyLoading}><Text style={styles.successBtnText}>{notifyLoading ? "Sending..." : "Send To Parents"}</Text></Pressable>
+              <AttendanceSmsPanel key={selectedApproved.id} sessionId={Number(selectedApproved.id)} studentIds={notifyForm.student_ids} />
             </> : null}
           </> : <Text style={styles.emptyText}>Open a session to inspect the roster.</Text>}
         </SectionCard>
@@ -1238,14 +1235,12 @@ return StyleSheet.create({
   sessionCardSelected: { borderColor: theme.primary, backgroundColor: theme.isDark ? "#1e293b" : theme.card },
   sessionTitleSelected: { color: theme.text },
   sessionDetailTextSelected: { color: theme.isDark ? "#cbd5e1" : theme.subText },
-  paginationCard: { borderWidth: 1, borderColor: theme.border, borderRadius: 14, backgroundColor: theme.cardMuted, padding: 10, gap: 10 },
+  paginationCard: { borderTopWidth: 1, borderColor: theme.border, paddingTop: 12, gap: 10 },
+  paginationSummaryRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  paginationPageSize: { width: 120 },
   paginationRows: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
   paginationLabel: { color: theme.subText, fontSize: 12, fontWeight: "700" },
-  pageSizeChip: { borderWidth: 1, borderColor: theme.border, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: theme.card },
-  pageSizeChipActive: { borderColor: theme.primary, backgroundColor: theme.primary },
-  pageSizeChipText: { color: theme.text, fontSize: 12, fontWeight: "700" },
-  pageSizeChipTextActive: { color: theme.primaryText },
-  pageNavButton: { borderWidth: 1, borderColor: theme.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: theme.card },
+  pageNavButton: { borderWidth: 1, borderColor: theme.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, minHeight: 44, alignItems: "center", justifyContent: "center", backgroundColor: theme.card },
   pageNavText: { color: theme.text, fontSize: 12, fontWeight: "700" },
   statusBadge: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   statusBadgeText: { fontSize: 12, fontWeight: "700" },

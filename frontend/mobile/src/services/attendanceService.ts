@@ -10,6 +10,34 @@ type ApiEnvelope<T> = {
   message?: string;
 };
 
+export type AttendanceSmsLanguage = "english" | "assamese";
+export type AttendanceSmsConfig = {
+  languages: Array<{ language: AttendanceSmsLanguage; template_id: number | null; field_order: string[]; ready: boolean; readiness_error: string | null }>;
+};
+export type AttendanceSmsPreview = {
+  preview_token: string;
+  recipients: Array<{ student_id: number; student_name: string; phone: string; message_body: string }>;
+  skipped: Array<{ student_id: number; student_name: string; reason: string }>;
+};
+export type AttendanceSmsHistoryRow = {
+  id: number; student_name: string; phone: string; language: AttendanceSmsLanguage; status: string; error_message: string | null;
+};
+export async function getAttendanceSmsConfig() {
+  return (await api.get<ApiEnvelope<AttendanceSmsConfig>>("/attendance/students/sms/config")).data.data;
+}
+export async function previewAttendanceSms(id: number, body: { language: AttendanceSmsLanguage; student_ids: number[] }) {
+  return (await api.post<ApiEnvelope<AttendanceSmsPreview>>(`/attendance/students/${id}/sms/preview`, body)).data.data;
+}
+export async function queueAttendanceSms(id: number, body: { language: AttendanceSmsLanguage; student_ids: number[]; preview_token: string }) {
+  return (await api.post<ApiEnvelope<{ queued_count: number; duplicate_count: number }>>(`/attendance/students/${id}/sms/queue`, body)).data.data;
+}
+export async function getAttendanceSmsHistory(id: number) {
+  return (await api.get<ApiEnvelope<AttendanceSmsHistoryRow[]>>(`/attendance/students/${id}/sms`)).data.data;
+}
+export async function retryAttendanceSms(sessionId: number, id: number) {
+  return (await api.post<ApiEnvelope<{ queued: boolean }>>(`/attendance/students/${sessionId}/sms/${id}/retry`)).data.data;
+}
+
 export type TeacherAttendanceItem = {
   id: number;
   teacher: string;
